@@ -1,0 +1,83 @@
+# Full overnight run (~13-15 h on an 8-core / 16-thread laptop with 16 GB RAM).
+# Time budgets below are hard stops for the tuning searches; everything else is sized
+# to fit around them. Edit budget_hours to trade run time against search depth.
+name: full
+seed: 42
+
+paths:
+  raw_data: data/RML2016.10a_dict.dat   # the Kaggle file; a DeepSig .pkl works too
+  cache: data/cache
+  results: results
+
+data:
+  expect_per_key: 1000        # records per (modulation, SNR) key; checked on load
+  subsample_fraction: 1.0
+
+split:
+  test_size: 0.2              # 176,000 train / 44,000 test, stratified by (mod, SNR)
+  cv_folds: 5
+
+compute:
+  n_jobs: 14                  # 16 threads minus 2 for Windows; lower if RAM runs short
+
+models:
+  rf: {n_estimators: 300}
+  hgb: {max_iter: 500}        # upper bound; early stopping picks the real number
+  svm: {cache_mb: 300}       # per process; up to 14 SVM processes run at once
+
+explore:
+  constellation_snrs: [18, 10, 4, 0, -6, -12]
+  records_per_constellation: 1
+
+features:
+  amp_threshold: 1.0          # weak-sample threshold a_t for the phase features
+  chunk_size: 20000
+  key_features: [amp_gamma_max, amp_sigma_a, ph_sigma_ap, ph_sigma_af, ph_R2, ph_R4,
+                 cum_C40, cum_C42, cum_C63, spec_peak_x2, spec_peak_x4, spec_asym]
+  projection_snrs: [18, 6, 0, -10]
+  tsne: true
+  tsne_points: 3000
+
+tune:
+  feature_set: F4
+  models: [lda, dt, rf, hgb, svm]
+  budget_hours: {lda: 0.05, dt: 0.25, rf: 3.0, hgb: 3.0, svm: 2.5}
+  max_iter: {lda: 1, dt: 60, rf: 40, hgb: 60, svm: 60}
+  min_iter: 6
+  # records used for CV tuning (null = all 176k training records). RF is capped because a
+  # fully grown 300-tree forest on 140k records needs several GB of RAM.
+  tune_subsample: {lda: null, dt: null, rf: 80000, hgb: null, svm: 40000}
+  learning_curve: true
+  learning_curve_sizes: [0.1, 0.25, 0.5, 0.75, 1.0]
+
+evaluate:
+  seeds: [42, 43, 44]         # dt/rf/hgb refit 3x -> mean ± std; svm/lda once
+  final_train_subsample: {svm: 100000}  # RBF SVM cost grows ~n^2.4; 176k would take hours
+  confusion_snrs: [-10, -4, 0, 6, 18]
+  save_models: false          # pickled forests can exceed 1 GB each
+
+ablation:
+  model: hgb
+  feature_sets: [F0_raw, F0_raw_pca, F0_polar, F1, F2, F3, F4, only_phase, only_cum,
+                 only_spec, F4_no_amp, F4_no_phase, F4_no_cum, F4_plus_raw]
+  cv_subsample: 60000
+  cv_folds: 3
+  final_train_subsample: null
+
+snr:
+  model: hgb
+  top_pairs: 5
+  pairs: [[QAM64, QAM16], [QAM16, QAM64], [8PSK, QPSK], [WBFM, AM-DSB], [AM-DSB, WBFM]]
+  examples_min_snr: 10
+  regimes:                     # name: [min_snr, max_snr] used for TRAINING
+    all_snr: [-20, 18]
+    snr_ge_0: [0, 18]
+    snr_ge_10: [10, 18]
+    snr_ge_minus10: [-10, 18]
+  regime_train_subsample: null
+  specialists: true
+  importance: true
+  importance_bands: [[-20, -12], [-10, -2], [0, 8], [10, 18]]
+  importance_repeats: 5
+  importance_max_records: 6000
+  top_features: 25

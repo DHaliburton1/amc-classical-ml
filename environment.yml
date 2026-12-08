@@ -1,0 +1,16 @@
+name: amc
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - numpy
+  - scipy
+  - pandas
+  - scikit-learn>=1.4
+  - matplotlib
+  - seaborn
+  - pyyaml
+  - joblib
+  - pyarrow
+  - jupyterlab
+  - ipykernel

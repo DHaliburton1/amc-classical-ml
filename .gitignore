@@ -1,0 +1,7 @@
+data/*
+!data/README.txt
+results/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+notebooks/scratch_*
